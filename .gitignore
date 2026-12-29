@@ -1,0 +1,23 @@
+# Python / 运行环境
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 运行日志与运行时配置
+logs/
+configs/
+config.json
+config.json.bad
+
+# 本地模型
+models/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+# Rust 构建缓存
+target/
+
