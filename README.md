@@ -7,7 +7,7 @@
 
 1. 双击 `EarLingo.exe`（或桌面快捷方式「EarLingo」）。
 2. 第一次启动会自动：
-   - 启动本机 `whisper-server.exe`（CUDA）加载 `ggml-large-v3-turbo-q5_0.bin`（约 1 秒）；
+   - 启动本机 `whisper-server.exe`（默认 NVIDIA CUDA 预编译版，AMD 显卡替换方法见「显卡兼容性」）加载 `ggml-large-v3-turbo-q5_0.bin`（约 1 秒）；
    - 翻译引擎：
      - **原版（默认构建）**：自动启动本地 Basalt 并加载所选的 `.basalt` 大模型（约 15~25 秒）；
      - **GitHub 版（`github_edition` 构建）**：**不会随软件启动 Basalt**，控制条上提供「启动引擎」「停止引擎」按钮，点「启动引擎」再后台加载 Basalt，点「停止引擎」会立即停止并释放显存/内存。
@@ -43,7 +43,7 @@
 - API Key 可留空，程序会按服务商读取环境变量（如 `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` 等）以及 `RT_API_KEY`；填写后会保存在本机 `config.json`（已加入 `.gitignore`，不会提交到 git）。
 - 设置「保存并应用」：切换语言/引擎/模型/Basalt 参数时会自动重启翻译与识别流水线；仅改字号、透明度、宽度、停留时间等立即生效，无需重启。
 
-## 语音识别（whisper.cpp CUDA）
+## 语音识别（默认 whisper.cpp CUDA，支持替换后端）
 
 Rust 版不再使用 faster-whisper / PyTorch，改用 whisper.cpp 官方预编译 CUDA 版 + `ggml-large-v3-turbo-q5_0.bin`（约 547 MB）：
 
@@ -52,6 +52,45 @@ Rust 版不再使用 faster-whisper / PyTorch，改用 whisper.cpp 官方预编�
 - 可用环境变量 `RT_WHISPER_DIR`、`RT_WHISPER_MODEL` 覆盖以上路径。
 - 程序会自动选择一个空闲本地端口启动 `whisper-server.exe`（`-l auto -nt -t 8 -nc`，其中 `-nc` 禁止 whisper.cpp 服务端跨请求保留上一次解码上下文，避免流式前缀快照互相污染导致只出尾巴/复读单字），预热后每次识别约 0.2~0.6 秒；退出时结束进程。日志写入 `logs\whisper_server.log`。
 
+## 显卡兼容性（NVIDIA / AMD）
+
+EarLingo 本体没有 NVIDIA 专用代码：界面使用 OpenGL，声音捕获使用 WASAPI，翻译请求走 HTTP。除「本地 Basalt 大模型」外，AMD 显卡机器也可以运行：
+
+| 功能 | AMD 显卡 | 说明 |
+|---|---|---|
+| 控制条、设置页、字幕悬浮窗、透明模式 | 可用 | eframe/egui 走 OpenGL，AMD 驱动支持 OpenGL 即可 |
+| 系统声音捕获、VAD、流式分句、字幕颜色、托盘、退出清理 | 可用 | WASAPI + 纯 CPU/Rust 逻辑，与显卡无关 |
+| 云端 API 翻译（OpenAI / DeepSeek / 硅基流动等） | 可用 | 纯 HTTP 请求，与显卡无关 |
+| 本地 OpenAI 兼容服务（Ollama / LM Studio / vLLM 等） | 可用 | 纯 HTTP 请求；服务端能否调用 A 卡取决于其自身的 ROCm / Vulkan 支持 |
+| 本地 Basalt 大模型 | 按 Basalt 自身要求 | 通常依赖 NVIDIA CUDA 环境；A 卡可用云端 API 或本地 OpenAI 兼容服务替代 |
+| 本地语音识别 whisper.cpp | **需替换 whisper-server 后端** | 默认放的是 CUDA 预编译版 `whisper-server.exe`；A 卡需换成 Vulkan / ROCm / CPU 版，见下文 |
+
+### AMD 显卡上的语音识别
+
+EarLingo 不直接调用 CUDA，只是启动外部 `whisper-server.exe` 并发 HTTP 请求，因此不需要重新编译 `EarLingo.exe`，只需替换 whisper.cpp 服务端：
+
+1. **推荐：whisper.cpp Vulkan 版**：多数 Radeon 显卡可用，需要系统安装 Vulkan 驱动；
+2. **ROCm / HIP 版**：仅适合官方支持的 Radeon 型号；
+3. **CPU 版**：一定可用，但 large-v3-turbo 识别会明显更慢。
+
+把对应版本的 `whisper-server.exe` 和同目录 DLL 放到默认目录：
+
+```text
+D:\ComputerTools\LocalAI\RealtimeTranslator\asr\whisper-cpp\Release\
+```
+
+模型文件可继续共用（`models\ggml-large-v3-turbo-q5_0.bin`），也可以用环境变量 `RT_WHISPER_DIR`、`RT_WHISPER_MODEL` 指向新目录和新模型。EarLingo 启动 whisper-server 的参数是通用的：
+
+```text
+-m <模型路径> -l auto --host 127.0.0.1 --port <空闲端口> -t 8 -nt -nc
+```
+
+注意：
+
+- 设置页的「CPU / GPU」选项在 CPU 模式下目前只设置环境变量 `CUDA_VISIBLE_DEVICES=-1`，这是针对 CUDA 的；Vulkan 版若要强制用 CPU，请改用 CPU 版 `whisper-server.exe`（或在服务端禁用 Vulkan）；
+- 状态文案里的「whisper.cpp CUDA·large-v3-turbo-q5_0」只是显示标签，不影响实际后端；
+- AMD 显卡上任务管理器的 `EarLingo.exe` 内存也会包含 AMD OpenGL 驱动映射，属于正常现象；
+- 以上兼容说明不影响 NVIDIA 用户：默认 CUDA 配置保持不变。
 ## 从源码构建
 
 源码就在本目录（`Cargo.toml` / `build.rs` / `src/` / `assets/`）。源码同时支持两种构建：
@@ -101,6 +140,7 @@ logs/app.log              运行日志
 - 透明模式：控制条「透明模式」切换后 `overlay_transparent` 持久化；开启时背景 ColorKey 抠透明、文字纯黑，截图确认背景可见下层网页/视频；关闭后恢复深色圆角面板。
 - 点击「退出」后确认 `EarLingo.exe`、`basalt.exe`、`whisper-server.exe` 全部退出，基座端口释放，日志记录 `Basalt 翻译服务已关闭` / `whisper-server 已关闭`。
 - 旧 Python 运行时（`.venv`、`rt_translator`、VBS/BAT 启动脚本等）与不再使用的 faster-whisper 模型已清理。
+
 
 
 
