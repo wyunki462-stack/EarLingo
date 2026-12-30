@@ -24,7 +24,7 @@ fn single_instance_check() -> bool {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&dir, &mut hasher);
     let hash = std::hash::Hasher::finish(&hasher);
-    let name = wide(&format!("Local\\RealtimeTranslator_{:x}", hash));
+    let name = wide(&format!("Local\\\\EarLingo_{:x}", hash));
     unsafe {
         let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
         if handle.is_null() {
@@ -53,7 +53,7 @@ fn main() {
     if let Err(e) = result {
         log_line(&format!("eframe 运行失败：{}", e));
         unsafe {
-            let msg = wide(&format!("实时字幕翻译启动失败：\n{}\n\n请查看同目录 logs\\app.log。", e));
+            let msg = wide(&format!("EarLingo 启动失败：\n{}\n\n请查看同目录 logs\\app.log。", e));
             let title = wide(APP_TITLE);
             MessageBoxW(std::ptr::null_mut(), msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION);
         }

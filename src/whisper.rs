@@ -166,7 +166,7 @@ impl WhisperClient {
             return Ok(None);
         }
         let wav = wav_bytes(samples);
-        let boundary = "----RealtimeTranslatorBoundary7MA4YWxk";
+        let boundary = "----EarLingoBoundary7MA4YWxk";
         let mut body: Vec<u8> = Vec::with_capacity(wav.len() + 512);
         fn add_field(body: &mut Vec<u8>, boundary: &str, name: &str, value: &str) {
             body.extend_from_slice(format!("--{}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{}\r\n", boundary, name, value).as_bytes());

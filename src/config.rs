@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-pub const APP_TITLE: &str = "实时字幕翻译";
+pub const APP_TITLE: &str = "EarLingo";
 pub const VERSION: &str = "2.0.0-rust";
 pub const ASR_MODEL: &str = "deepdml/faster-whisper-large-v3-turbo-ct2";
 pub const DEFAULT_BASALT_DIR: &str = r"D:\ComputerTools\LocalAI\basalt";
@@ -509,4 +509,5 @@ pub fn basalt_models(basalt_dir: &str, current: &str) -> Vec<(String, String)> {
     }
     items
 }
+
 

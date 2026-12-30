@@ -1,11 +1,11 @@
-# 实时字幕翻译（Rust 版）
+# EarLingo（实时字幕翻译，Rust 版）
 
 把电脑正在播放的声音（视频 / 会议 / 音乐里的语音）实时识别并翻译成中文字幕，悬浮显示在桌面上。
-整个软件已用 **Rust** 重写，单文件 `RealtimeTranslator.exe` 约 **4 MB**，不再依赖 Python / PyTorch / Qt；界面、设置项、配置文件字段与旧版保持一致，并换上了新的耳朵声波图标。
+整个软件已用 **Rust** 重写，单文件 `EarLingo.exe` 约 **4 MB**，不再依赖 Python / PyTorch / Qt；界面、设置项、配置文件字段与旧版保持一致，并换上了新的耳朵声波图标。
 
 ## 快速使用
 
-1. 双击 `RealtimeTranslator.exe`（或桌面快捷方式「实时字幕翻译」）。
+1. 双击 `EarLingo.exe`（或桌面快捷方式「EarLingo」）。
 2. 第一次启动会自动：
    - 启动本机 `whisper-server.exe`（CUDA）加载 `ggml-large-v3-turbo-q5_0.bin`（约 1 秒）；
    - 翻译引擎：
@@ -61,7 +61,7 @@ Rust 版不再使用 faster-whisper / PyTorch，改用 whisper.cpp 官方预编�
 cargo build --release
 # GitHub 版：不随软件启动本地 Basalt，控制条点「启动引擎」手动启动，可「停止引擎」
 cargo build --release --features github_edition
-# 产物：target\release\RealtimeTranslator.exe（约 4 MB，已嵌入耳朵图标、无控制台窗口）
+# 产物：target\release\EarLingo.exe（约 4 MB，已嵌入耳朵图标、无控制台窗口）
 cargo test          # 运行 VAD 分句单元测试
 ```
 
@@ -72,7 +72,7 @@ cargo test          # 运行 VAD 分句单元测试
 ## 目录结构
 
 ```
-RealtimeTranslator.exe    主程序（约 4 MB，无控制台）
+EarLingo.exe    主程序（约 4 MB，无控制台）
 config.json               本机配置（用户设置，含 API Key 时请勿公开）
 config.example.json       默认配置示例
 assets/app.ico            多尺寸图标（耳朵 + 声波 + 字幕线）
@@ -99,8 +99,9 @@ logs/app.log              运行日志
 - 控制条：按住空白/标题/状态文字可拖动并保存位置（实测窗口从 (63,63) 拖到 (192,155)，`bar_x/bar_y` 更新为 109,88）；点「收起」缩为 254 逻辑像素紧凑精简条（不留空白）（只显示「● 实时字幕 正在监听系统声音」+「展开」按钮），点「展开」恢复 860 逻辑像素完整条（「收起」按钮位于「暂停」左边）；状态持久化到 `bar_collapsed`。托盘左键同样切换收起/展开；再次启动 exe 写入 `.show_bar` 会自动展开并恢复控制条。
 - 字幕窗：拖动右边缘 220 物理像素后 `config.json` 从 1100×自动高度变为 1226×115 并记录 `字幕窗大小已保存：1226×115，位置 (541, 1049)`；重启后保持该尺寸。拖动采用 Win32 物理鼠标按键状态，光标移出窗口边界仍可连续缩放。
 - 透明模式：控制条「透明模式」切换后 `overlay_transparent` 持久化；开启时背景 ColorKey 抠透明、文字纯黑，截图确认背景可见下层网页/视频；关闭后恢复深色圆角面板。
-- 点击「退出」后确认 `RealtimeTranslator.exe`、`basalt.exe`、`whisper-server.exe` 全部退出，基座端口释放，日志记录 `Basalt 翻译服务已关闭` / `whisper-server 已关闭`。
+- 点击「退出」后确认 `EarLingo.exe`、`basalt.exe`、`whisper-server.exe` 全部退出，基座端口释放，日志记录 `Basalt 翻译服务已关闭` / `whisper-server 已关闭`。
 - 旧 Python 运行时（`.venv`、`rt_translator`、VBS/BAT 启动脚本等）与不再使用的 faster-whisper 模型已清理。
+
 
 
 

@@ -78,7 +78,7 @@ impl PipelineHandle {
                 };
                 emit(UiEvent::State("preparing".into(), "正在检查模型与翻译服务…".into()));
                 emit(UiEvent::Progress(0.1, "正在准备翻译服务…".into()));
-                log_line(&format!("========== 启动 RealtimeTranslator {} (Rust) ==========", crate::config::VERSION));
+                log_line(&format!("========== 启动 EarLingo {} (Rust) ==========", crate::config::VERSION));
                 let lazy_now = lazy_basalt && cfg.translation_backend == "basalt";
                 let mut translator: Option<Translator> = None;
                 if lazy_now {

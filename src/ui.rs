@@ -514,7 +514,7 @@ impl TranslatorApp {
             return;
         }
         let tray = TrayIconBuilder::new()
-            .with_tooltip("实时字幕翻译（左键收起/放出控制条，右键菜单）")
+            .with_tooltip("EarLingo 实时字幕翻译（左键收起/放出控制条，右键菜单）")
             .with_icon(icon)
             .with_menu(Box::new(menu.clone()))
             .with_menu_on_left_click(false)
@@ -927,7 +927,7 @@ impl TranslatorApp {
         // 标题栏（可拖动）
         let h_inner = header_rect.shrink2(Vec2::new(20.0, 10.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(h_inner).layout(Layout::left_to_right(Align::Center)), |ui| {
-            let title = ui.add(egui::Label::new(RichText::new("实时字幕翻译 · 设置").size(18.0).strong().color(Color32::from_rgb(230, 237, 247))).sense(egui::Sense::click_and_drag()));
+            let title = ui.add(egui::Label::new(RichText::new("EarLingo · 设置").size(18.0).strong().color(Color32::from_rgb(230, 237, 247))).sense(egui::Sense::click_and_drag()));
             if title.drag_started() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
             }
@@ -2028,4 +2028,5 @@ pub fn native_options() -> eframe::NativeOptions {
         ..Default::default()
     }
 }
+
 
