@@ -102,6 +102,7 @@ pub struct OpenAICompatTranslator {
     pub last_error: String,
     warmup_text: String,
     pub info: String,
+    llama_child: Option<Child>,
 }
 
 impl OpenAICompatTranslator {
@@ -128,6 +129,7 @@ impl OpenAICompatTranslator {
             last_error: String::new(),
             warmup_text: String::new(),
             info,
+            llama_child: None,
         }
     }
 
@@ -251,6 +253,17 @@ impl OpenAICompatTranslator {
 
     pub fn close(&mut self) {
         self.context.clear();
+        if let Some(mut c) = self.llama_child.take() {
+            let _ = kill_tree(c.id());
+            let _ = c.wait();
+            log_line("本地 llama-server 已关闭");
+        }
+    }
+}
+
+impl Drop for OpenAICompatTranslator {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -542,6 +555,7 @@ pub struct BasaltTranslator {
     pub last_error: String,
     warmup_text: String,
     pub info: String,
+    llama_child: Option<Child>,
 }
 
 impl BasaltTranslator {
@@ -563,6 +577,7 @@ impl BasaltTranslator {
             last_error: String::new(),
             warmup_text: String::new(),
             info,
+            llama_child: None,
         };
         let started = Instant::now();
         let warm = tr.chat("こんにちは。", 32, false)?;
@@ -676,6 +691,99 @@ fn short_model_name(path: &str) -> String {
     Path::new(path).file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| "本地大模型".into())
 }
 
+// ===================================================================================== 本地 llama.cpp 服务
+fn local_llama_port(base_url: &str) -> Option<u16> {
+    let rest = base_url.trim().trim_start_matches("http://").trim_start_matches("https://");
+    let hostport = rest.split('/').next()?;
+    if hostport.starts_with("127.0.0.1:") || hostport.starts_with("localhost:") {
+        hostport.rsplit(':').next()?.parse::<u16>().ok()
+    } else {
+        None
+    }
+}
+
+fn llama_http_ready(port: u16) -> bool {
+    let a = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_millis(500))
+        .timeout_read(Duration::from_secs(1))
+        .build();
+    match a.get(&format!("http://127.0.0.1:{}/health", port)).call() {
+        Ok(r) => r.status() == 200,
+        Err(_) => false,
+    }
+}
+
+/// 当翻译后端选择 local_api 且开启 local_auto_start 时，使用本机 llama.cpp 的 llama-server.exe 自动加载模型；
+/// 如果端口上已经有服务在运行则直接复用（不托管、不负责关闭）。
+fn ensure_local_llama(cfg: &AppConfig) -> Result<Option<Child>, String> {
+    if !cfg.local_auto_start {
+        return Ok(None);
+    }
+    if cfg.local_server_exe.trim().is_empty() || cfg.local_model_path.trim().is_empty() {
+        return Ok(None);
+    }
+    let port = local_llama_port(&cfg.local_base_url).ok_or_else(|| {
+        "已开启本地模型自动启动，但本地服务地址不是 http://127.0.0.1:端口/v1 或 http://localhost:端口/v1，无法确定 llama-server 端口。".to_string()
+    })?;
+    if llama_http_ready(port) {
+        log_line(&format!("复用已运行的本地 llama.cpp 服务：port={}（退出时不会关闭它）", port));
+        return Ok(None);
+    }
+    let exe = Path::new(cfg.local_server_exe.trim());
+    if !exe.is_file() {
+        return Err(format!("未找到 llama-server.exe：{}。请检查“本地 llama.cpp 服务程序路径”。", exe.display()));
+    }
+    let model = Path::new(cfg.local_model_path.trim());
+    if !model.is_file() {
+        return Err(format!("未找到本地翻译模型文件：{}。请检查“本地翻译模型文件路径”。", model.display()));
+    }
+    let alias = if cfg.local_model.trim().is_empty() { "local-model" } else { cfg.local_model.trim() };
+    fs::create_dir_all(logs_dir()).ok();
+    let log_path = logs_dir().join("llama_server.log");
+    let log_file = OpenOptions::new().create(true).append(true).open(&log_path).ok();
+    let mut cmd = Command::new(exe);
+    if let Some(dir) = exe.parent() {
+        cmd.current_dir(dir);
+    }
+    cmd.arg("-m").arg(model)
+        .arg("--alias").arg(alias)
+        .arg("--host").arg("127.0.0.1")
+        .arg("--port").arg(port.to_string())
+        .arg("-c").arg(cfg.local_ctx.max(512).to_string())
+        .arg("-ngl").arg("99")
+        .arg("--jinja")
+        .stdin(Stdio::null());
+    if let Some(lf) = log_file {
+        if let Ok(err) = lf.try_clone() {
+            cmd.stdout(Stdio::from(lf)).stderr(Stdio::from(err));
+        }
+    } else {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    log_line(&format!("正在启动本地 llama-server：port={} model={}", port, model.display()));
+    let mut child = cmd.spawn().map_err(|e| format!("启动 llama-server.exe 失败：{e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(180);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        if let Ok(Some(st)) = child.try_wait() {
+            return Err(format!("llama-server 提前退出（code={:?}）。请查看 logs/llama_server.log", st.code()));
+        }
+        if llama_http_ready(port) {
+            ready = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(300));
+    }
+    if !ready {
+        let _ = kill_tree(child.id());
+        let _ = child.wait();
+        return Err("等待 llama-server 启动超时（180 秒）。请查看 logs/llama_server.log".into());
+    }
+    log_line(&format!("本地 llama-server 已就绪：port={} alias={}", port, alias));
+    Ok(Some(child))
+}
 // ===================================================================================== 统一封装
 pub enum Translator {
     Basalt(BasaltTranslator),
@@ -692,8 +800,16 @@ impl Translator {
                 t.load().map(|_| Translator::OpenAI(t))
             }
             _ => {
+                let owned = ensure_local_llama(cfg)?;
                 let mut t = OpenAICompatTranslator::new(true, &cfg.local_base_url, "", &cfg.local_model, &cfg.target_language);
-                t.load().map(|_| Translator::OpenAI(t))
+                t.llama_child = owned;
+                match t.load() {
+                    Ok(_) => Ok(Translator::OpenAI(t)),
+                    Err(e) => {
+                        t.close();
+                        Err(e)
+                    }
+                }
             }
         }
     }
@@ -722,3 +838,4 @@ impl Translator {
         }
     }
 }
+

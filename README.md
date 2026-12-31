@@ -91,6 +91,37 @@ D:\ComputerTools\LocalAI\RealtimeTranslator\asr\whisper-cpp\Release\
 - 状态文案里的「whisper.cpp CUDA·large-v3-turbo-q5_0」只是显示标签，不影响实际后端；
 - AMD 显卡上任务管理器的 `EarLingo.exe` 内存也会包含 AMD OpenGL 驱动映射，属于正常现象；
 - 以上兼容说明不影响 NVIDIA 用户：默认 CUDA 配置保持不变。
+### 本地 Hy-MT3-7B 无审查模型（llama.cpp 自动启停）
+
+`local_api` 后端除了接 Ollama / LM Studio / vLLM，也可以让 EarLingo 直接托管本机 `llama.cpp` 的 `llama-server.exe`：
+
+- 模型示例：`kalle07/Hy-MT3-7B-heresy-ara-GGUF` 的 `Hy-MT3-7B-heresy-ara-Q6_K.gguf`（5.74 GB，Heretic ARA 去审查版，Apache-2.0）
+- 本机路径示例：
+  - 模型：`D:\ComputerTools\LocalAI\Models\Hy-MT3-7B-heresy-ara-GGUF\Hy-MT3-7B-heresy-ara-Q6_K.gguf`
+  - llama.cpp：`D:\ComputerTools\LocalAI\Dongfangshuo-Qwen3.8-27B-NSFW-Novel\llama.cpp\llama-server.exe`（CUDA 版，RTX 5070 Ti 16GB 实测可用，可复用机器上已有的 llama.cpp，不需要额外下载）
+
+在 `config.json` 中配置：
+
+```json
+{
+  "translation_backend": "local_api",
+  "local_preset": "vllm",
+  "local_base_url": "http://127.0.0.1:8090/v1",
+  "local_model": "hy-mt3-7b",
+  "local_auto_start": true,
+  "local_server_exe": "D:\\ComputerTools\\LocalAI\\Dongfangshuo-Qwen3.8-27B-NSFW-Novel\\llama.cpp\\llama-server.exe",
+  "local_model_path": "D:\\ComputerTools\\LocalAI\\Models\\Hy-MT3-7B-heresy-ara-GGUF\\Hy-MT3-7B-heresy-ara-Q6_K.gguf",
+  "local_ctx": 4096
+}
+```
+
+工作方式：
+
+- `local_auto_start=true` 且配置了 exe 与模型路径时，GitHub 版仍保持“不随软件启动”：点击控制条「启动引擎」才会启动 `llama-server.exe`，参数为 `-m <模型> --alias <local_model> --host 127.0.0.1 --port <端口> -c <local_ctx> -ngl 99 --jinja`，等待 `/health` 就绪并完成翻译预热后再显示运行中。
+- 点击「停止引擎」或退出软件时，会用进程树结束该 `llama-server.exe`，释放显存/内存。
+- 如果 `local_base_url` 指向的端口上已经有外部 llama.cpp 服务在运行，会直接复用，不重复启动，也不会在退出时关闭它。
+- 若 `local_auto_start=false`，则保持原行为：只连接外部已启动的 Ollama / LM Studio / vLLM / llama.cpp server。
+- 模型使用官方推荐的无 system prompt 方式效果最好，但 EarLingo 现有影视字幕 system prompt 实测也能正常翻译；上下文只需 2048–4096，无需开大。
 ## 从源码构建
 
 源码就在本目录（`Cargo.toml` / `build.rs` / `src/` / `assets/`）。源码同时支持两种构建：
@@ -140,6 +171,7 @@ logs/app.log              运行日志
 - 透明模式：控制条「透明模式」切换后 `overlay_transparent` 持久化；开启时背景 ColorKey 抠透明、文字纯黑，截图确认背景可见下层网页/视频；关闭后恢复深色圆角面板。
 - 点击「退出」后确认 `EarLingo.exe`、`basalt.exe`、`whisper-server.exe` 全部退出，基座端口释放，日志记录 `Basalt 翻译服务已关闭` / `whisper-server 已关闭`。
 - 旧 Python 运行时（`.venv`、`rt_translator`、VBS/BAT 启动脚本等）与不再使用的 faster-whisper 模型已清理。
+
 
 
 

@@ -79,14 +79,14 @@ impl PipelineHandle {
                 emit(UiEvent::State("preparing".into(), "正在检查模型与翻译服务…".into()));
                 emit(UiEvent::Progress(0.1, "正在准备翻译服务…".into()));
                 log_line(&format!("========== 启动 EarLingo {} (Rust) ==========", crate::config::VERSION));
-                let lazy_now = lazy_basalt && cfg.translation_backend == "basalt";
+                let lazy_now = lazy_basalt && (cfg.translation_backend == "basalt" || cfg.translation_backend == "local_api");
                 let mut translator: Option<Translator> = None;
                 if lazy_now {
                     emit(UiEvent::Engine {
                         state: "not_started".into(),
-                        detail: "点击控制条「启动引擎」加载本地 Basalt 大模型（约 15~25 秒）。".into(),
+                        detail: "点击控制条「启动引擎」加载本地翻译大模型（约 5~35 秒，首次加载较慢）。".into(),
                     });
-                    log_line("GitHub 版：本地 Basalt 大模型不随软件启动，等待点击「启动引擎」");
+                    log_line("GitHub 版：本地翻译大模型不随软件启动，等待点击「启动引擎」");
                 } else {
                     match Translator::load_from_config(&cfg) {
                         Ok(t) => {
@@ -476,7 +476,7 @@ fn mt_loop(
                         log_line("收到「启动引擎」：开始启动翻译引擎…");
                         let _ = tx.send(UiEvent::Engine {
                             state: "starting".into(),
-                            detail: "正在加载本地 Basalt 大模型，约 15~25 秒…".into(),
+                            detail: "正在加载本地翻译大模型（约 5~35 秒，首次加载较慢）…".into(),
                         });
                     }
                     Err(e) => {
@@ -491,7 +491,7 @@ fn mt_loop(
                 if let Some(mut t) = translator.take() {
                     t.close();
                     log_line("收到「停止引擎」：翻译引擎已停止，显存/内存已释放");
-                    let detail = "已释放显存/内存，点击控制条「启动引擎」可重新加载本地 Basalt 大模型。".to_string();
+                    let detail = "已释放显存/内存，点击控制条「启动引擎」可重新加载本地翻译大模型。".to_string();
                     let _ = tx.send(UiEvent::Engine { state: "stopped".into(), detail });
                     let _ = tx.send(UiEvent::EngineInfo(format!("{} ｜ 翻译引擎已停止", whisper_info)));
                 }
@@ -551,3 +551,4 @@ fn mt_loop(
         t.close();
     }
 }
+

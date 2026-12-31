@@ -12,6 +12,8 @@ pub const ASR_MODEL: &str = "deepdml/faster-whisper-large-v3-turbo-ct2";
 pub const DEFAULT_BASALT_DIR: &str = r"D:\ComputerTools\LocalAI\basalt";
 pub const DEFAULT_BASALT_MODEL: &str = r"D:\ComputerTools\LocalAI\Models\Qwen4-35B-A3B-Unbound-Calib\Qwen4-35B-A3B-Unbound-v1.2-GPTQ-NVFP4-MXFP8L4-DFlash2-v072.basalt";
 pub const BASALT_ALIAS: &str = "qwen4-translator";
+pub const DEFAULT_LOCAL_SERVER_EXE: &str = r"D:\ComputerTools\LocalAI\Dongfangshuo-Qwen3.8-27B-NSFW-Novel\llama.cpp\llama-server.exe";
+pub const DEFAULT_LOCAL_MODEL_PATH: &str = r"D:\ComputerTools\LocalAI\Models\Hy-MT3-7B-heresy-ara-GGUF\Hy-MT3-7B-heresy-ara-Q6_K.gguf";
 
 pub fn base_dir() -> &'static PathBuf {
     static BASE: OnceLock<PathBuf> = OnceLock::new();
@@ -121,6 +123,11 @@ pub struct AppConfig {
     pub local_preset: String,
     pub local_base_url: String,
     pub local_model: String,
+    /// 本地 llama.cpp 服务自动启动（配合 local_api 后端使用）
+    pub local_auto_start: bool,
+    pub local_server_exe: String,
+    pub local_model_path: String,
+    pub local_ctx: u16,
     pub show_original: bool,
     pub font_size: i32,
     /// 字幕文字色号：空 = 默认（普通模式白色 / 透明模式黑色）；或 #RRGGBB（如 #FFE14D）
@@ -164,6 +171,10 @@ impl Default for AppConfig {
             local_preset: "ollama".into(),
             local_base_url: "http://127.0.0.1:11434/v1".into(),
             local_model: "qwen3:8b".into(),
+            local_auto_start: false,
+            local_server_exe: String::new(),
+            local_model_path: String::new(),
+            local_ctx: 4096,
             show_original: true,
             font_size: 28,
             subtitle_color: String::new(),
@@ -218,6 +229,10 @@ impl AppConfig {
         self.cloud_model = self.cloud_model.trim().to_string();
         self.cloud_api_key = self.cloud_api_key.trim().to_string();
         self.local_model = self.local_model.trim().to_string();
+        self.local_server_exe = self.local_server_exe.trim().to_string();
+        self.local_model_path = self.local_model_path.trim().to_string();
+        if self.local_ctx < 512 { self.local_ctx = 4096; }
+        if self.local_ctx > 32768 { self.local_ctx = 32768; }
         if self.basalt_dir.trim().is_empty() {
             self.basalt_dir = DEFAULT_BASALT_DIR.into();
         }
@@ -509,5 +524,6 @@ pub fn basalt_models(basalt_dir: &str, current: &str) -> Vec<(String, String)> {
     }
     items
 }
+
 
 

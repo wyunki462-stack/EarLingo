@@ -30,7 +30,9 @@
   "bar_y": 36,
   "bar_collapsed": false,
   "overlay_height": 0,
-  "overlay_transparent": false
+  "overlay_transparent": false,
+  "local_auto_start": false,
+  "local_server_exe": "",
+  "local_model_path": "",
+  "local_ctx": 4096
 }
-
-

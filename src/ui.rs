@@ -559,7 +559,7 @@ impl TranslatorApp {
         let lazy = self.lazy_basalt();
         if lazy {
             self.engine_state = "not_started".into();
-            self.engine_detail = "点击控制条「启动引擎」加载本地 Basalt 大模型（约 15~25 秒）。".into();
+            self.engine_detail = "点击控制条「启动引擎」加载本地翻译大模型（约 5~35 秒，首次加载较慢）。".into();
         } else {
             self.engine_state = "starting".into();
             self.engine_detail = "正在加载翻译引擎…".into();
@@ -577,19 +577,24 @@ impl TranslatorApp {
     }
 
     fn lazy_basalt(&self) -> bool {
-        is_github_edition() && self.cfg.translation_backend == "basalt"
+        is_github_edition()
+            && (self.cfg.translation_backend == "basalt"
+                || (self.cfg.translation_backend == "local_api"
+                    && self.cfg.local_auto_start
+                    && !self.cfg.local_server_exe.trim().is_empty()
+                    && !self.cfg.local_model_path.trim().is_empty()))
     }
 
     fn engine_notice(&self) -> Option<(String, String)> {
         match self.engine_state.as_str() {
             "starting" => Some((
                 "正在启动翻译引擎".into(),
-                if self.engine_detail.is_empty() { "正在加载本地 Basalt 大模型，约 15~25 秒…".into() } else { self.engine_detail.clone() },
+                if self.engine_detail.is_empty() { "正在加载本地翻译大模型（约 5~35 秒，首次加载较慢）…".into() } else { self.engine_detail.clone() },
             )),
             "stopping" => Some(("正在停止翻译引擎".into(), "正在关闭本地模型并释放显存/内存…".into())),
             "not_started" => Some((
                 "翻译引擎未启动".into(),
-                if self.engine_detail.is_empty() { "点击控制条「启动引擎」加载本地 Basalt 大模型。".into() } else { self.engine_detail.clone() },
+                if self.engine_detail.is_empty() { "点击控制条「启动引擎」加载本地翻译大模型。".into() } else { self.engine_detail.clone() },
             )),
             "stopped" => Some((
                 "翻译引擎已停止".into(),
@@ -628,7 +633,7 @@ impl TranslatorApp {
             p.start_engine();
         }
         self.engine_state = "starting".into();
-        self.engine_detail = "正在加载本地 Basalt 大模型，约 15~25 秒…".into();
+        self.engine_detail = "正在加载本地翻译大模型（约 5~35 秒，首次加载较慢）…".into();
         log_line("用户点击「启动引擎」");
         self.refresh_engine_notice();
     }
@@ -1429,7 +1434,7 @@ impl TranslatorApp {
         Self::section(ui, "本地模型与数据", |ui| {
             Self::hint(ui, &format!("语音识别模型目录：{}\n程序目录：{}\n关闭本软件时：语音识别 whisper-server 随进程退出释放显存；本软件启动的 Basalt 会一起关闭；云端 API 与外部 Ollama / LM Studio 等服务不受影响。", default_model_dir(), base_dir().display()));
             if is_github_edition() {
-                Self::hint(ui, "GitHub 版：本地 Basalt 大模型不会随软件启动；点击控制条「启动引擎」加载（约 15~25 秒），「停止引擎」可随时停止并释放显存/内存。");
+                Self::hint(ui, "GitHub 版：本地翻译大模型不会随软件启动；点击控制条「启动引擎」加载，「停止引擎」可随时停止并释放显存/内存。");
             }
             Self::hint(ui, "旧版设置保持不变：配置文件为同目录 config.json，原有字段全部兼容。");
         });
@@ -2028,5 +2033,6 @@ pub fn native_options() -> eframe::NativeOptions {
         ..Default::default()
     }
 }
+
 
 
